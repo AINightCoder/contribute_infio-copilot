@@ -21,16 +21,19 @@ export class ChatManager extends AbstractJsonRepository<
 	private workspaceManager?: WorkspaceManager
 
 	constructor(app: App, workspaceManager?: WorkspaceManager) {
-		super(app, `${ROOT_DIR}/${CHAT_DIR}`)
+		super(app, `${CHAT_DIR}`)
 		this.workspaceManager = workspaceManager
 	}
 
 	protected generateFileName(chat: ChatConversation): string {
-		// 新格式 v2: v{schemaVersion}_{sanitizedTitle}_{updatedAt}_{id}_{workspaceId}.json
-		const sanitizedTitle = sanitize(chat.title, { maxLength: 100 })
-		// 如果没有工作区，使用 'vault' 作为默认值
+		// 新格式 v2: v{schemaVersion}_{sanitizedTitle}_{updatedAt}_{shortId}_{shortWorkspaceId}.json
+		// 控制文件名长度以避免系统限制
+		const sanitizedTitle = sanitize(chat.title, { maxLength: 20 })
+		const shortId = chat.id.substring(0, 8) // 只取UUID前8位
+		// 如果没有工作区，使用 'vault' 作为默认值，并限制长度
 		const workspaceId = chat.workspace || 'vault'
-		return `v${chat.schemaVersion}_${sanitizedTitle}_${chat.updatedAt}_${chat.id}_${workspaceId}.json`
+		const shortWorkspaceId = workspaceId.length > 20 ? workspaceId.substring(0, 20) : workspaceId
+		return `v${chat.schemaVersion}_${sanitizedTitle}_${chat.updatedAt}_${shortId}_${shortWorkspaceId}.json`
 	}
 
 	protected parseFileName(fileName: string): ChatConversationMeta | null {
@@ -50,7 +53,7 @@ export class ChatManager extends AbstractJsonRepository<
 	 */
 	private parseFileNameV2(fileName: string): ChatConversationMeta | null {
 		const regex = new RegExp(
-			`^v2_(.+)_(\\d+)_([0-9a-f-]+)(?:_([^_]+))?\\.json$`,
+			`^v2_(.+)_(\\d+)_([0-9a-f-]{8,})(?:_([^_]+))?\\.json$`,
 		)
 		const match = fileName.match(regex)
 
@@ -60,7 +63,7 @@ export class ChatManager extends AbstractJsonRepository<
 			// 使用 unsanitize-basename 还原原始标题
 			const title = unsanitize(match[1])
 			const updatedAt = parseInt(match[2], 10)
-			const id = match[3]
+			const id = match[3] // 可能是短ID（8位）或完整ID（36位）
 			const workspaceId = match[4] // 可能为undefined（老格式）
 
 			return {
@@ -150,7 +153,12 @@ export class ChatManager extends AbstractJsonRepository<
 
 	public async findById(id: string): Promise<ChatConversation | null> {
 		const allMetadata = await this.listMetadata()
-		const targetMetadatas = allMetadata.filter((meta) => meta.id === id)
+		// 支持短ID匹配：完全匹配 或 短ID匹配完整ID 或 完整ID匹配短ID
+		const targetMetadatas = allMetadata.filter((meta) =>
+			meta.id === id ||
+			meta.id.startsWith(id) ||
+			id.startsWith(meta.id)
+		)
 
 		if (targetMetadatas.length === 0) return null
 
@@ -203,7 +211,12 @@ export class ChatManager extends AbstractJsonRepository<
 
 	public async deleteChat(id: string): Promise<boolean> {
 		const allMetadata = await this.listMetadata()
-		const targetsToDelete = allMetadata.filter((meta) => meta.id === id)
+		// 支持短ID匹配：完全匹配 或 短ID匹配完整ID 或 完整ID匹配短ID
+		const targetsToDelete = allMetadata.filter((meta) =>
+			meta.id === id ||
+			meta.id.startsWith(id) ||
+			id.startsWith(meta.id)
+		)
 
 		if (targetsToDelete.length === 0) return false
 
