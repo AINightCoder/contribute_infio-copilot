@@ -749,15 +749,10 @@ export class InfioSettingTab extends PluginSettingTab {
 			<PluginInfoSettings
 				// @ts-ignore
 				pluginVersion={this.plugin.manifest.version}
-				// pluginName={this.plugin.manifest.name}
 				// @ts-ignore
 				author={this.plugin.manifest.author}
 				// @ts-ignore
 				authorUrl={this.plugin.manifest.authorUrl}
-				// description={this.plugin.manifest.description}
-				// @ts-ignore
-				plugin={this.plugin}
-				settings={this.plugin.settings}
 			/>
 		);
 	}
